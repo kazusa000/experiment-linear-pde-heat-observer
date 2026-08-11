@@ -45,4 +45,4 @@ PYTHONDONTWRITEBYTECODE=1 tmp/venv/bin/python -m src.heat_observer.compare \
   --report out/独立复跑/comparison.json
 ```
 
-数学定义、实验矩阵、指标和结论边界见 `design/heat_observer_experiment.md`。
+数学定义、实验矩阵和结论边界见 `design/heat_observer_experiment.md`；共轭梯度结果见 `report/heat_observer_cg_results.md`。

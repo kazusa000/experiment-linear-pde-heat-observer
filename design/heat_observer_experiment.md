@@ -5,7 +5,7 @@
 - Origin Skill: academic-research-suite / experiment-agent
 - Origin Mode: run
 - Origin Date: 2026-08-11
-- Verification Status: UNVERIFIED
+- Verification Status: VERIFIED
 - Version Label: heat_observer_v4_cg
 
 ## 研究问题
@@ -126,6 +126,8 @@ v3 冒烟与复跑分别保存在 `out/2026-08-11-15-31-heat-observer-smoke-v3/`
 共轭梯度在仿射约束 \(SC^\mathsf T=C^\mathsf T\) 的切空间中运行。初值先正交投影到约束集；所有搜索方向满足 \(\Delta S C^\mathsf T=0\)，步长由二次型精确线搜索给出。每个衰减率仍使用 20 个随机初值，最多 5,000 次迭代；物理归一残差低于 1e-12 时提前停止。确定性解仍只用于训练后评价，不参与初始化、目标、搜索方向、步长或停止条件。
 
 v4 冒烟保存在 `out/2026-08-11-16-58-heat-observer-cg-smoke/`。比率 0.1 下的 3 个种子均在 3,525–3,550 次迭代内以 `residual_converged` 停止；归一动力学残差为 5.90e-13–6.20e-13，谱误差为 5.85e-11–7.25e-11，增益相对确定性解的误差为 1.12e-9–1.43e-9，3/3 通过原训练验收阈值。该结果只用于确认实现和运行链路，正式结论仍等待完整 60 次优化与独立复跑。
+
+v4 正式运行与独立复跑分别保存在 `out/2026-08-11-16-59-heat-observer-cg-formal/` 和 `out/2026-08-11-16-59-heat-observer-cg-formal-repro/`，均使用提交 `8c27764`。60/60 个随机初值全部以 `residual_converged` 停止，迭代数为 3,525–3,675；最大归一动力学残差为 1.01e-12，最大谱误差为 1.47e-10，最大 \(P\) 与 \(L\) oracle 相对误差分别为 5.68e-10 和 3.75e-9。确定性、轨迹和联合优化三部分全部通过，因此总状态为 `met`。8 个预注册顶层产物和 120 个逐种子产物共 128 项 SHA-256 全部精确一致，v4 验证状态据此更新为 `VERIFIED`。数学分析见 `report/heat_observer_cg_results.md`。
 
 ## 结论边界
 
