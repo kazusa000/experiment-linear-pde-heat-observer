@@ -5,7 +5,7 @@
 - Origin Skill: academic-research-suite / experiment-agent
 - Origin Mode: run
 - Origin Date: 2026-08-11
-- Verification Status: UNVERIFIED
+- Verification Status: VERIFIED
 - Version Label: heat_observer_v3
 
 ## 研究问题
@@ -114,6 +114,10 @@ v3 冒烟与复跑分别保存在 `out/2026-08-11-15-31-heat-observer-smoke-v3/`
 所有运行输出使用 `out/YYYY-MM-DD-HH-MM-实验名称/`，包含配置快照、命令、环境、Git 状态、逐案例数据、逐轨迹数据、训练历史、日志、JSON 汇总和 SVG 图。正式运行要求 Git 工作树在开始和结束时均干净，且运行期间源码清单不变。随后使用相同提交和配置独立复跑，并对配置声明的核心文件及全部训练历史/结果做 SHA-256 精确比较。
 
 运行过程中监控进程存活、日志增长和 30 分钟硬超时。科学判据未通过不等同于进程崩溃：运行器正常退出并在汇总中记录 `overall_passed=false`；只有异常或超时才属于执行失败。
+
+正式运行保存在 `out/2026-08-11-15-33-heat-observer-formal/`，独立复跑保存在 `out/2026-08-11-15-37-heat-observer-formal-repro/`。两次运行均使用提交 `a17abc212e0ace022e1d48e0ad58ac12fbedd07d`，开始与结束时工作树干净，且运行期间源码清单不变。8 个预注册顶层产物和 120 个逐种子训练产物的 SHA-256 全部一致，验证状态据此更新为 `VERIFIED`。
+
+正式结果为：确定性构造 6/6 通过，核心轨迹 3/3 衰减率组通过，联合 Adam 训练 0/60 通过；因此核心基准通过，但包含训练路线的总状态为 `partially_met`，而非整体成功。完整分析见 `report/heat_observer_benchmark_report.md`。
 
 ## 结论边界
 
