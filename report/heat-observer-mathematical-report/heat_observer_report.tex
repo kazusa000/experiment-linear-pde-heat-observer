@@ -70,27 +70,27 @@
 \maketitle
 
 \begin{abstract}
-本报告研究一维热方程只测量一个空间点时的状态重构问题。空间离散后，系统是一个 $31$ 维稳定线性系统。目标不是仅让估计误差最终趋于零，而是指定误差矩阵与 $A-\lambda I$ 相似，使每个特征值在原位置上统一左移 $\lambda$。为此，报告求解变换矩阵 $P$ 与观测器增益 $L$，并用对偶变量 $S=P^{\mathsf T}$、$K_d=-L^{\mathsf T}$ 写成带线性约束的 Sylvester 方程。确定性消元和块线性方程给出约 $10^{-15}$ 的方程残差。进一步把同一问题写成仿射空间上的凸二次优化，受约束共轭梯度从 $60$ 个随机初值全部恢复了确定性解，最大动力学残差约为 $10^{-12}$。轨迹实验表明，附加谱移通常减小慢模态和随机初值的有限时间误差，但对最弱观测的快模态不保证逐条改善。由此可见，谱配置与方程求解在当前离散模型上均成立，而有限时间误差还受到相似变换条件数和非正交模态混合的影响。
+本报告研究一维热方程只测量一个空间点时的状态重构问题。空间离散后，系统是一个 $31$ 维稳定线性系统。目标不是仅让估计误差最终趋于零，而是把误差系统的全部特征值在原位置上统一向左移动一个给定距离。为此，报告同时求解一个误差坐标变换和一个观测误差注入增益，并把它们写成带线性约束的 Sylvester 方程。确定性消元和块线性方程给出约 $10^{-15}$ 的方程残差。进一步把同一问题写成仿射空间上的凸二次优化，受约束共轭梯度从 $60$ 个随机初值全部恢复了确定性解，最大动力学残差约为 $10^{-12}$。轨迹实验表明，附加谱移通常减小慢模态和随机初值的有限时间误差，但对最弱观测的快模态不保证逐条改善。由此可见，谱配置与方程求解在当前离散模型上均成立，而有限时间误差还受到坐标变换条件数和非正交模态混合的影响。
 
 \noindent\textbf{关键词：}热方程；状态观测器；Sylvester 方程；谱移；共轭梯度
 \end{abstract}
 
 \section{背景：为什么稳定系统仍需要观测器}
 
-考虑齐次 Dirichlet 边界条件下的一维热方程
+令 $\xi\in(0,1)$ 表示空间位置，$t\geq0$ 表示时间，$u(\xi,t)$ 表示位置 $\xi$ 在时刻 $t$ 的温度，$\nu>0$ 表示热扩散系数。考虑齐次 Dirichlet 边界条件下的一维热方程
 \begin{equation}
-  \frac{\partial u}{\partial t}(x,t)
-  =\nu\frac{\partial^2u}{\partial x^2}(x,t),
-  \qquad x\in(0,1),\quad \nu=0.01,
+  \frac{\partial u}{\partial t}(\xi,t)
+  =\nu\frac{\partial^2u}{\partial \xi^2}(\xi,t),
+  \qquad \xi\in(0,1),\quad \nu=0.01,
   \label{eq:heat}
 \end{equation}
-其中 $u(0,t)=u(1,t)=0$。热扩散会逐渐抹平温度分布，因此系统本身是稳定的。然而，稳定只说明不同初值产生的解最终衰减，并不等于能够从一个传感器快速恢复完整温度场。特别是最慢的空间模态衰减较慢，而某些模态在传感器位置上的幅值很小，测量对它们不敏感。
+其中 $\nu=0.01$，边界条件为 $u(0,t)=u(1,t)=0$。热扩散会逐渐抹平温度分布，因此系统本身是稳定的。然而，稳定只说明不同初值产生的解最终衰减，并不等于能够从一个传感器快速恢复完整温度场。特别是最慢的空间模态衰减较慢，而某些模态在传感器位置上的幅值很小，测量对它们不敏感。
 
-设离散状态为 $x(t)\in\R^n$，单点测量为 $y(t)=Cx(t)$。本实验希望由 $y(t)$ 构造估计 $\hat x(t)$，并使估计误差按照预先指定的速度衰减。这个目标比“误差最终为零”更强：它要求闭环误差矩阵具有指定的完整谱，而不只要求所有特征值位于左半平面。
+将温度场离散为 $n$ 个内部节点后，记 $x(t)\in\R^n$ 为由这 $n$ 个节点温度组成的状态向量。记 $C\in\R^{1\times n}$ 为从状态中选出传感器位置的观测行向量，$y(t)=Cx(t)\in\R$ 为传感器给出的标量温度。记 $\hat x(t)\in\R^n$ 为待构造的状态估计。本实验希望由 $y(t)$ 构造 $\hat x(t)$，并使估计误差按照预先指定的速度衰减。这个目标比“误差最终为零”更强：它要求闭环误差矩阵具有指定的完整谱，而不只要求所有特征值位于左半平面。
 
 \section{空间离散与单点可观测性}
 
-取 $n=31$ 个内部网格点，网格宽度 $h=1/(n+1)=1/32$。二阶中心差分给出
+取 $n=31$ 个内部网格点，记 $h=1/(n+1)=1/32$ 为相邻网格点之间的距离。二阶中心差分给出
 \begin{equation}
   \dot x=Ax,
   \qquad
@@ -103,7 +103,7 @@
   \end{bmatrix}.
   \label{eq:matrixA}
 \end{equation}
-矩阵 $A$ 对称负定，其特征值和单位特征向量分别为
+其中 $A\in\R^{n\times n}$ 是离散热方程的系统矩阵，$\dot x$ 表示状态向量对时间的导数。矩阵 $A$ 对称负定。记 $\mu_k\in\R$ 为第 $k$ 个特征值，$\phi_k\in\R^n$ 为对应的单位特征向量，$\phi_k(i)$ 为该向量的第 $i$ 个分量，则
 \begin{align}
   \mu_k&=-\frac{4\nu}{h^2}
   \sin^2\!\left(\frac{k\pi}{2(n+1)}\right),
@@ -113,7 +113,7 @@
   \qquad k,i=1,\ldots,n.
   \label{eq:eigenvectors}
 \end{align}
-谱横坐标记为
+记 $\spec(A)$ 为 $A$ 的全部特征值集合，$\Re\zeta$ 为复数 $\zeta$ 的实部。系统的谱横坐标 $\alpha(A)$ 是所有特征值实部的最大值；再记 $\rho=-\alpha(A)>0$ 为系统的自然衰减率。数值上，
 \begin{equation}
   \alpha(A)=\max_{\zeta\in\spec(A)}\Re\zeta
   =-0.09861679775341092,
@@ -121,43 +121,43 @@
   \label{eq:alpha}
 \end{equation}
 
-传感器放在第 $15$ 个内部节点，即 $C=e_{15}^{\mathsf T}$。第 $k$ 个模态的可见度为
+传感器放在第 $15$ 个内部节点。记 $e_{15}\in\R^n$ 为第 $15$ 个分量等于 $1$、其余分量等于 $0$ 的标准基向量，则观测行向量为 $C=e_{15}^{\mathsf T}$。第 $k$ 个模态的可见度是该模态在传感器位置上的绝对幅值 $|C\phi_k|$，即
 \begin{equation}
   |C\phi_k|
   =\sqrt{\frac{2}{32}}
   \left|\sin\!\left(\frac{15k\pi}{32}\right)\right|.
   \label{eq:visibility}
 \end{equation}
-因为 $\gcd(15,32)=1$，对 $k=1,\ldots,31$，上式不会为零。因此每个特征模态都能被该传感器看到，逐模态 PBH 检验得到秩 $31/31$，最小模态可见度为 $0.0245043$。
+因为 $\gcd(15,32)=1$，其中 $\gcd$ 表示最大公约数，所以对 $k=1,\ldots,31$，上式不会为零。因此每个特征模态都能被该传感器看到。逐模态 Popov--Belevitch--Hautus（PBH）可观测性检验得到秩 $31/31$，最小模态可见度为 $0.0245043$。
 
 需要区分理论可观测性和数值条件性。由 $C,CA,\ldots,CA^{30}$ 直接组成的幂可观测矩阵在默认数值阈值下只有秩 $20$。这不是系统丢失了 $11$ 个可观测方向，而是高次矩阵幂的尺度差异使该矩阵严重病态。对称矩阵的逐模态检验更直接地反映了这里的理论可观测性。
 
 \section{观测器、相似变换与参数含义}
 
-采用 Luenberger 型观测器
+记 $L\in\R^{n\times1}$ 为观测器增益：传感器只有一个标量误差，$L$ 决定把这个标量分别注入 $n$ 个估计状态的强度。采用 Luenberger 型观测器
 \begin{equation}
   \dot{\hat x}=A\hat x+L(y-C\hat x).
   \label{eq:observer}
 \end{equation}
-定义估计误差 $e=\hat x-x$，则
+定义估计误差向量 $e=\hat x-x\in\R^n$，则
 \begin{equation}
   \dot e=(A-LC)e.
   \label{eq:error}
 \end{equation}
 负号来自 $y-C\hat x=Cx-C\hat x=-Ce$。因此，本问题中的闭环误差矩阵是 $A-LC$。
 
-对给定 $\lambda>0$，选择目标矩阵
+记 $\lambda>0$ 为希望额外增加的衰减率，也就是希望所有误差特征值向左移动的距离。记 $I\in\R^{n\times n}$ 为单位矩阵，并定义目标误差矩阵
 \begin{equation}
   A_\lambda=A-\lambda I.
   \label{eq:target}
 \end{equation}
-希望找到 $P\in\R^{31\times31}$ 和 $L\in\R^{31\times1}$，使
+记 $P\in\R^{n\times n}$ 为误差坐标变换：若目标坐标中的误差为 $z$，则原误差坐标为 $e=Pz$。本实验希望同时找到这个变换矩阵 $P$ 和前述观测器增益 $L$，使
 \begin{equation}
   (A-LC)P=PA_\lambda,
   \qquad CP=C.
   \label{eq:primal}
 \end{equation}
-这里 $L$ 是把标量测量误差注入 $31$ 个状态分量的增益，$P$ 是把目标误差坐标映回原误差坐标的变换。参数名称沿用实验中的记号，不再另作改名。
+第一式表示真实误差矩阵 $A-LC$ 经 $P$ 变换后与目标矩阵 $A_\lambda$ 完全等价；第二式要求该坐标变换保持传感器所测方向不变。参数名称沿用实验中的记号，不再另作改名。
 
 约束 $CP=C$ 使式~\eqref{eq:primal} 化为线性方程
 \begin{equation}
@@ -165,7 +165,7 @@
   \qquad CP=C.
   \label{eq:linear-primal}
 \end{equation}
-计算时使用对偶变量
+为把同一线性方程写成便于求解的转置形式，定义 $S\in\R^{n\times n}$ 为 $P$ 的转置，定义 $K_d\in\R^{1\times n}$ 为 $-L^{\mathsf T}$。下标 $d$ 表示它是对偶形式中的行向量，并不代表另一个独立的观测器增益：
 \begin{equation}
   S=P^{\mathsf T},
   \qquad K_d=-L^{\mathsf T}.
@@ -201,11 +201,35 @@
 因此两者具有相同的特征值。
 \end{proof}
 
-式~\eqref{eq:dual-def} 中的负号并非约定上的猜测，而是由观测器误差方程中的 $A-LC$ 唯一决定。数值解也满足 $\norm{L+K_d^{\mathsf T}}_F=0$ 和 $\norm{P-S^{\mathsf T}}_F=0$。此外，若定义 $T_{\mathrm{error}}=P^{-1}$，则
+式~\eqref{eq:dual-def} 中的负号并非约定上的猜测，而是由观测器误差方程中的 $A-LC$ 唯一决定。这里 $\norm{\cdot}_F$ 表示矩阵的 Frobenius 范数。数值解满足 $\norm{L+K_d^{\mathsf T}}_F=0$ 和 $\norm{P-S^{\mathsf T}}_F=0$。此外，定义 $T_{\mathrm{error}}=P^{-1}\in\R^{n\times n}$ 为把原误差 $e$ 映到目标误差坐标 $z$ 的逆变换矩阵，则
 \begin{equation}
   T_{\mathrm{error}}(A-LC)=A_\lambda T_{\mathrm{error}},
 \end{equation}
 即 $z=T_{\mathrm{error}}e$ 严格满足 $\dot z=A_\lambda z$。
+
+表~\ref{tab:symbols} 汇总后文反复使用的核心符号。每个符号在首次进入正文时已给出定义，此表只用于集中查阅。
+
+\begin{table}[htbp]
+\centering
+\caption{核心符号及其含义}
+\label{tab:symbols}
+\small
+\begin{tabularx}{\linewidth}{c c Y}
+\toprule
+符号 & 维数 & 含义\\
+\midrule
+$x,\hat x,e$ & $n\times1$ & 真实离散温度、估计温度、估计误差 $e=\hat x-x$\\
+$A$ & $n\times n$ & 离散热方程的系统矩阵\\
+$C$ & $1\times n$ & 从状态中选出传感器位置的观测行向量\\
+$L$ & $n\times1$ & 把标量测量误差注入状态估计的观测器增益\\
+$A_\lambda$ & $n\times n$ & 希望误差系统达到的目标矩阵 $A-\lambda I$\\
+$P$ & $n\times n$ & 从目标误差坐标 $z$ 映到原误差坐标 $e$ 的变换，$e=Pz$\\
+$S$ & $n\times n$ & $P$ 的转置，即 $S=P^{\mathsf T}$\\
+$K_d$ & $1\times n$ & 对偶形式中的行向量，即 $K_d=-L^{\mathsf T}$\\
+$T_{\mathrm{error}}$ & $n\times n$ & 从原误差坐标映到目标误差坐标的逆变换 $P^{-1}$\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{两类求解方法}
 
@@ -215,13 +239,13 @@
 
 \subsection{仿射约束上的共轭梯度}
 
-为了检验是否能从随机初值直接恢复 $S,K_d$，对方程作尺度归一化：
+为了检验是否能从随机初值直接恢复 $S,K_d$，用 $\norm{A}_2$ 表示 $A$ 的谱范数，并定义归一化系统矩阵 $\bar A$、归一化目标矩阵 $\bar A_\lambda$ 以及归一化对偶增益 $G\in\R^{1\times n}$：
 \begin{equation}
   \bar A=\frac{A}{\norm A_2},\qquad
   \bar A_\lambda=\frac{A_\lambda}{\norm A_2},\qquad
   G=\frac{K_d}{\norm A_2}.
 \end{equation}
-考虑目标函数
+记 $F(S,G)\in\R$ 为矩阵方程残差的平方，考虑目标函数
 \begin{equation}
   F(S,G)=
   \norm{S\bar A^{\mathsf T}+C^{\mathsf T}G
@@ -229,17 +253,17 @@
   \qquad SC^{\mathsf T}=C^{\mathsf T}.
   \label{eq:objective}
 \end{equation}
-这是仿射空间上的凸二次函数。令 $D=C^{\mathsf T}$，约束切空间的正交投影为
+这是仿射空间上的凸二次函数。令 $D=C^{\mathsf T}\in\R^{n\times1}$ 为观测向量的列形式，并记 $Q\in\R^{n\times n}$ 为约束切空间的正交投影矩阵：
 \begin{equation}
   Q=I-D(D^{\mathsf T}D)^{-1}D^{\mathsf T}.
   \label{eq:Q}
 \end{equation}
-搜索方向取 $\Delta S=\Delta S Q$，于是 $\Delta SC^{\mathsf T}=0$，每一步都保留约束。若
+其中 $\Delta S$ 表示一次迭代中 $S$ 的变化方向。搜索方向取 $\Delta S=\Delta S Q$，于是 $\Delta SC^{\mathsf T}=0$，每一步都保留约束。再记 $R\in\R^{n\times n}$ 为当前矩阵方程的残差矩阵：
 \begin{equation}
   R=S\bar A^{\mathsf T}+C^{\mathsf T}G
   -\bar A_\lambda^{\mathsf T}S,
 \end{equation}
-则约束空间内的梯度为
+记 $\nabla_SF$ 和 $\nabla_GF$ 分别为目标函数对 $S$ 和 $G$ 的梯度，则约束空间内的梯度为
 \begin{equation}
   \nabla_SF=2(R\bar A-\bar A_\lambda R)Q,
   \qquad \nabla_GF=2CR.
@@ -255,15 +279,15 @@
   \qquad \rho=0.09861679775341092.
   \label{eq:ratios}
 \end{equation}
-相应目标谱横坐标分别为 $-0.1084785$、$-0.1479252$ 和 $-0.1972336$。每个谱移都用两种确定性方法求解，并用 $20$ 个随机初值运行共轭梯度，共计 $60$ 次。
+这里无量纲比值 $\lambda/\rho$ 表示附加衰减率相对于系统自然衰减率的大小。相应目标谱横坐标分别为 $-0.1084785$、$-0.1479252$ 和 $-0.1972336$。每个谱移都用两种确定性方法求解，并用 $20$ 个随机初值运行共轭梯度，共计 $60$ 次。
 
-轨迹检验采用物理离散范数 $\sqrt h\norm e_2$。对每个谱移，初值包括最慢模态、$20$ 个随机单位向量和一个最弱观测的快模态。时间网格在初期加密，每条轨迹包含 $601$ 个时刻。慢模态和 $20$ 个随机初值组成核心集合；最弱观测模态单独作为压力测试，不混入核心中位数。
+用 $\norm e_2$ 表示误差向量 $e$ 的 Euclidean 范数，并采用带网格权重的物理离散范数 $\sqrt h\norm e_2$ 检验轨迹。对每个谱移，初值包括最慢模态、$20$ 个随机单位向量和一个最弱观测的快模态。时间网格在初期加密，每条轨迹包含 $601$ 个时刻。慢模态和 $20$ 个随机初值组成核心集合；最弱观测模态单独作为压力测试，不混入核心中位数。
 
 \section{结果}
 
 \subsection{确定性方程与谱配置}
 
-两种确定性方法的 $6$ 个案例全部通过。表~\ref{tab:deterministic} 中的方程残差和谱误差均为同一谱移下两种方法的最大值。
+两种确定性方法的 $6$ 个案例全部通过。表~\ref{tab:deterministic} 中的动力学残差是相似方程左、右两侧之差的归一化 Frobenius 范数；谱误差是 $A-LC$ 与 $A_\lambda$ 配对特征值之差的最大绝对值。$\cond_2(P)=\norm P_2\norm{P^{-1}}_2$ 表示 $P$ 的二范数条件数，$\norm L_F$ 表示增益矩阵的 Frobenius 范数。表中各量均取同一谱移下两种方法的最大值。
 
 \begin{table}[htbp]
 \centering
@@ -285,7 +309,7 @@ $1.0$ & $8.46\times10^{-16}$ & $1.99\times10^{-13}$ & $13.204$ & $7.21$\\
 
 \subsection{误差轨迹}
 
-令
+记 $e_0=e(0)\in\R^n$ 为初始估计误差，$T>0$ 为轨迹评估的终止时刻。定义有限时间积分误差
 \begin{equation}
   \mathcal I(e_0)=\int_0^{T}\sqrt h\norm{e(t)}_2\,dt.
 \end{equation}
@@ -317,7 +341,7 @@ $1.0$ & $0.7021$ & $0.0277$ & $-0.19680$ & $1.0777$\\
 \begin{equation}
   P=S^{\mathsf T},\qquad L=-K_d^{\mathsf T}
 \end{equation}
-得到观测器所需的 $P,L$。表~\ref{tab:cg} 给出每个谱移下 $20$ 次运行的迭代数以及各误差的最大值。
+得到观测器所需的 $P,L$。表~\ref{tab:cg} 中，$P$ 相对误差与 $L$ 相对误差均以确定性 Sylvester 解为参照；其余两项沿用前文定义。表中给出每个谱移下 $20$ 次运行的迭代数以及各误差的最大值。
 
 \begin{table}[htbp]
 \centering
