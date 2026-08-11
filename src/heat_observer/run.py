@@ -111,39 +111,30 @@ def _validate_config(config: dict[str, Any]) -> None:
         raise ValueError("primary_method must be present in methods")
 
     training = config["training"]
-    if training.get("optimizer") != "adam":
-        raise ValueError("runner supports only Adam training")
-    if training.get("constraint_handling") not in {"penalty", "projected_exact"}:
-        raise ValueError("unknown constraint_handling")
+    if training.get("optimizer") != "conjugate_gradient":
+        raise ValueError("runner supports only conjugate-gradient training")
+    if training.get("constraint_handling") != "projected_exact":
+        raise ValueError("conjugate gradient requires projected_exact constraints")
     training_seeds = [int(value) for value in training["seeds"]]
     if not training_seeds or len(set(training_seeds)) != len(training_seeds):
         raise ValueError("training seeds must be non-empty and unique")
     if not 1 <= int(training["smoke_seed_count"]) <= len(training_seeds):
         raise ValueError("training smoke_seed_count is out of range")
-    maximum_steps = int(training["maximum_steps"])
+    maximum_steps = int(training["maximum_iterations"])
     history_interval = int(training["history_interval"])
-    if maximum_steps < 1 or history_interval < 1:
-        raise ValueError("maximum_steps and history_interval must be positive")
+    residual_check_interval = int(training["residual_check_interval"])
+    if maximum_steps < 1 or history_interval < 1 or residual_check_interval < 1:
+        raise ValueError(
+            "maximum_iterations, history_interval, and residual_check_interval must be positive"
+        )
     for name in (
         "initialization_scale",
-        "learning_rate",
-        "learning_rate_factor",
-        "epsilon",
-        "constraint_weight",
         "early_stop_normalized_residual",
+        "curvature_tolerance",
     ):
         value = float(training[name])
         if not math.isfinite(value) or value <= 0.0:
             raise ValueError(f"training {name} must be finite and positive")
-    for name in ("beta1", "beta2"):
-        value = float(training[name])
-        if not 0.0 <= value < 1.0:
-            raise ValueError(f"training {name} must lie in [0, 1)")
-    milestones = [int(value) for value in training["learning_rate_milestones"]]
-    if milestones != sorted(set(milestones)) or any(
-        value <= 0 or value >= maximum_steps for value in milestones
-    ):
-        raise ValueError("learning-rate milestones must be unique, increasing, and inside the run")
 
     thresholds = config["thresholds"]
     for name, raw_value in thresholds.items():
@@ -467,7 +458,7 @@ def main() -> int:
                         "stage": "training",
                         "decay_rate_ratio": ratio,
                         "decay_shift": decay_shift,
-                        "method": "adam",
+                        "method": str(training_config["optimizer"]),
                         "seed": seed,
                         "duration_seconds": result.duration_seconds,
                     }

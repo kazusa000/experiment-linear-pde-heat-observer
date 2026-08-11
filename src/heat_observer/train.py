@@ -15,7 +15,7 @@ FloatArray = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class TrainingResult:
-    """One deterministic full-batch Adam run from a seeded random initial point."""
+    """One projected conjugate-gradient run from a seeded random initial point."""
 
     seed: int
     S: FloatArray
@@ -146,6 +146,53 @@ def project_dual_constraint(S: ArrayLike, C: ArrayLike) -> FloatArray:
     return np.asarray(transform + correction, dtype=np.float64)
 
 
+def _dual_tangent_projector(C: FloatArray) -> FloatArray:
+    """Project row directions onto ``Delta S C.T = 0``."""
+
+    direction = C.T
+    gram = direction.T @ direction
+    if np.linalg.matrix_rank(gram) != gram.shape[0]:
+        raise ValueError("C must have linearly independent rows for exact projection")
+    projector = np.eye(C.shape[1], dtype=np.float64) - direction @ np.linalg.solve(
+        gram, direction.T
+    )
+    return np.asarray(0.5 * (projector + projector.T), dtype=np.float64)
+
+
+def _projected_dual_gradient(
+    S: FloatArray,
+    G: FloatArray,
+    A: FloatArray,
+    C: FloatArray,
+    target: FloatArray,
+    tangent_projector: FloatArray,
+) -> tuple[FloatArray, FloatArray]:
+    dynamics = S @ A.T + C.T @ G - target.T @ S
+    gradient_s = 2.0 * (dynamics @ A - target @ dynamics) @ tangent_projector
+    gradient_g = 2.0 * C @ dynamics
+    return (
+        np.asarray(gradient_s, dtype=np.float64),
+        np.asarray(gradient_g, dtype=np.float64),
+    )
+
+
+def _projected_dual_hessian_action(
+    direction_s: FloatArray,
+    direction_g: FloatArray,
+    A: FloatArray,
+    C: FloatArray,
+    target: FloatArray,
+    tangent_projector: FloatArray,
+) -> tuple[FloatArray, FloatArray]:
+    dynamics = direction_s @ A.T + C.T @ direction_g - target.T @ direction_s
+    action_s = 2.0 * (dynamics @ A - target @ dynamics) @ tangent_projector
+    action_g = 2.0 * C @ dynamics
+    return (
+        np.asarray(action_s, dtype=np.float64),
+        np.asarray(action_g, dtype=np.float64),
+    )
+
+
 def train_joint(
     A: ArrayLike,
     C: ArrayLike,
@@ -153,7 +200,12 @@ def train_joint(
     seed: int,
     config: dict[str, Any],
 ) -> TrainingResult:
-    """Optimize every entry of ``S`` and ``K_dual`` with full-batch Adam."""
+    """Minimize the dual residual by CG on the exact constraint subspace.
+
+    The iterates remain in ``S C.T = C.T`` and the search directions obey
+    ``Delta S C.T = 0``.  The deterministic observer solution is not used by
+    initialization, the objective, the iterations, or stopping.
+    """
 
     system, observation, target_array = _problem_arrays(A, C, target)
     n = system.shape[0]
@@ -163,124 +215,111 @@ def train_joint(
     S = rng.uniform(-initialization_scale, initialization_scale, size=(n, n)).astype(
         np.float64
     )
-    constraint_handling = str(config.get("constraint_handling", "penalty"))
-    if constraint_handling not in {"penalty", "projected_exact"}:
-        raise ValueError("constraint_handling must be 'penalty' or 'projected_exact'")
-    constraint_direction = observation.T
-    constraint_gram_inverse: FloatArray | None = None
-    if constraint_handling == "projected_exact":
-        constraint_gram = constraint_direction.T @ constraint_direction
-        if np.linalg.matrix_rank(constraint_gram) != constraint_gram.shape[0]:
-            raise ValueError("C must have linearly independent rows for exact projection")
-        constraint_gram_inverse = np.linalg.inv(constraint_gram)
-        S += (constraint_direction - S @ constraint_direction) @ (
-            constraint_gram_inverse @ constraint_direction.T
-        )
-    # Optimize G = K_dual / ||A||_2. This uses only the problem scale, not the
-    # oracle, and prevents the heat operator's fast modes from dominating Adam.
+    if str(config.get("optimizer")) != "conjugate_gradient":
+        raise ValueError("train_joint supports only conjugate_gradient")
+    if str(config.get("constraint_handling")) != "projected_exact":
+        raise ValueError("conjugate gradient requires projected_exact constraints")
+    S = project_dual_constraint(S, observation)
+    tangent_projector = _dual_tangent_projector(observation)
+
+    # Optimize G = K_dual / ||A||_2. This uses only the problem scale and keeps
+    # the heat operator's fast modes from dominating the quadratic form.
     system_scale = max(float(np.linalg.norm(system, ord=2)), np.finfo(np.float64).tiny)
     scaled_system = system / system_scale
     scaled_target = target_array / system_scale
     G = rng.uniform(-initialization_scale, initialization_scale, size=(m, n)).astype(
         np.float64
     )
-    moment_s = np.zeros_like(S)
-    variance_s = np.zeros_like(S)
-    moment_k = np.zeros_like(G)
-    variance_k = np.zeros_like(G)
-    beta1 = float(config["beta1"])
-    beta2 = float(config["beta2"])
-    epsilon = float(config["epsilon"])
-    base_learning_rate = float(config["learning_rate"])
-    factor = float(config["learning_rate_factor"])
-    milestones = {int(value) for value in config["learning_rate_milestones"]}
-    maximum_steps = int(config["maximum_steps"])
+    maximum_steps = int(config["maximum_iterations"])
     history_interval = int(config["history_interval"])
-    constraint_weight = float(config["constraint_weight"])
+    residual_check_interval = int(config["residual_check_interval"])
     early_threshold = float(config["early_stop_normalized_residual"])
-    learning_rate = base_learning_rate
+    curvature_tolerance = float(config["curvature_tolerance"])
     history: list[dict[str, float]] = []
-    stop_reason = "maximum_steps"
+    stop_reason = "maximum_iterations"
     started = time.monotonic()
     final_loss = math.inf
     final_dynamics_loss = math.inf
     final_constraint_loss = math.inf
     completed_steps = 0
+    gradient_s, gradient_g = _projected_dual_gradient(
+        S, G, scaled_system, observation, scaled_target, tangent_projector
+    )
+    residual_s = -gradient_s
+    residual_g = -gradient_g
+    direction_s = residual_s.copy()
+    direction_g = residual_g.copy()
+    residual_inner = float(
+        np.sum(residual_s * residual_s) + np.sum(residual_g * residual_g)
+    )
+    last_step_size = math.nan
+    last_curvature = math.nan
+    last_beta = math.nan
 
-    for step in range(1, maximum_steps + 1):
-        if step in milestones:
-            learning_rate *= factor
-        (
-            final_loss,
-            gradient_s,
-            gradient_k,
-            final_dynamics_loss,
-            final_constraint_loss,
-        ) = dual_loss_and_gradient(
-            S,
-            G,
-            scaled_system,
-            observation,
-            scaled_target,
-            constraint_weight,
-        )
-        if not (
-            math.isfinite(final_loss)
-            and np.all(np.isfinite(gradient_s))
-            and np.all(np.isfinite(gradient_k))
-        ):
-            stop_reason = "non_finite"
-            break
+    if not math.isfinite(residual_inner):
+        stop_reason = "non_finite"
+    else:
+        for step in range(1, maximum_steps + 1):
+            hessian_s, hessian_g = _projected_dual_hessian_action(
+                direction_s,
+                direction_g,
+                scaled_system,
+                observation,
+                scaled_target,
+                tangent_projector,
+            )
+            curvature = float(
+                np.sum(direction_s * hessian_s)
+                + np.sum(direction_g * hessian_g)
+            )
+            if not math.isfinite(curvature):
+                stop_reason = "non_finite"
+                break
+            if curvature <= curvature_tolerance:
+                stop_reason = "curvature_breakdown"
+                break
 
-        moment_s = beta1 * moment_s + (1.0 - beta1) * gradient_s
-        variance_s = beta2 * variance_s + (1.0 - beta2) * (gradient_s * gradient_s)
-        moment_k = beta1 * moment_k + (1.0 - beta1) * gradient_k
-        variance_k = beta2 * variance_k + (1.0 - beta2) * (gradient_k * gradient_k)
-        correction1 = 1.0 - beta1**step
-        correction2 = 1.0 - beta2**step
-        S -= learning_rate * (moment_s / correction1) / (
-            np.sqrt(variance_s / correction2) + epsilon
-        )
-        G -= learning_rate * (moment_k / correction1) / (
-            np.sqrt(variance_k / correction2) + epsilon
-        )
-        if constraint_handling == "projected_exact":
-            assert constraint_gram_inverse is not None
-            S += (constraint_direction - S @ constraint_direction) @ (
-                constraint_gram_inverse @ constraint_direction.T
+            step_size = residual_inner / curvature
+            S += step_size * direction_s
+            G += step_size * direction_g
+            residual_s -= step_size * hessian_s
+            residual_g -= step_size * hessian_g
+            new_residual_inner = float(
+                np.sum(residual_s * residual_s) + np.sum(residual_g * residual_g)
             )
-        completed_steps = step
+            if not math.isfinite(new_residual_inner):
+                stop_reason = "non_finite"
+                break
+            beta = new_residual_inner / max(
+                residual_inner, np.finfo(np.float64).tiny
+            )
+            completed_steps = step
+            last_step_size = float(step_size)
+            last_curvature = curvature
+            last_beta = float(beta)
 
-        should_record = step == 1 or step % history_interval == 0 or step == maximum_steps
-        should_check = should_record or step % 100 == 0
-        if should_check:
-            (
-                final_loss,
-                _,
-                _,
-                final_dynamics_loss,
-                final_constraint_loss,
-            ) = dual_loss_and_gradient(
-                S, G, scaled_system, observation, scaled_target, constraint_weight
+            should_record = (
+                step == 1 or step % history_interval == 0 or step == maximum_steps
             )
-            dynamics_residual, constraint_residual = normalized_dual_residuals(
-                S, system_scale * G, system, observation, target_array
-            )
-            if should_record:
-                history.append(
-                    {
-                        "step": float(step),
-                        "loss": float(final_loss),
-                        "dynamics_loss": float(final_dynamics_loss),
-                        "constraint_loss": float(final_constraint_loss),
-                        "normalized_dynamics_residual": dynamics_residual,
-                        "normalized_constraint_residual": constraint_residual,
-                        "learning_rate": learning_rate,
-                    }
+            should_check = should_record or step % residual_check_interval == 0
+            converged = False
+            if should_check:
+                (
+                    final_loss,
+                    _,
+                    _,
+                    final_dynamics_loss,
+                    final_constraint_loss,
+                ) = dual_loss_and_gradient(
+                    S, G, scaled_system, observation, scaled_target, 1.0
                 )
-            if max(dynamics_residual, constraint_residual) < early_threshold:
-                stop_reason = "residual_converged"
-                if not should_record:
+                dynamics_residual, constraint_residual = normalized_dual_residuals(
+                    S, system_scale * G, system, observation, target_array
+                )
+                converged = (
+                    max(dynamics_residual, constraint_residual) < early_threshold
+                )
+                if should_record or converged:
                     history.append(
                         {
                             "step": float(step),
@@ -289,10 +328,20 @@ def train_joint(
                             "constraint_loss": float(final_constraint_loss),
                             "normalized_dynamics_residual": dynamics_residual,
                             "normalized_constraint_residual": constraint_residual,
-                            "learning_rate": learning_rate,
+                            "gradient_norm": float(math.sqrt(new_residual_inner)),
+                            "step_size": last_step_size,
+                            "curvature": last_curvature,
+                            "conjugacy_beta": last_beta,
                         }
                     )
+            if converged:
+                stop_reason = "residual_converged"
+                residual_inner = new_residual_inner
                 break
+
+            direction_s = residual_s + beta * direction_s
+            direction_g = residual_g + beta * direction_g
+            residual_inner = new_residual_inner
 
     # Recompute after the final update so stored losses match the returned parameters.
     (
@@ -302,7 +351,7 @@ def train_joint(
         final_dynamics_loss,
         final_constraint_loss,
     ) = dual_loss_and_gradient(
-        S, G, scaled_system, observation, scaled_target, constraint_weight
+        S, G, scaled_system, observation, scaled_target, 1.0
     )
     K_dual = system_scale * G
     final_dynamics_residual, final_constraint_residual = normalized_dual_residuals(
@@ -317,7 +366,10 @@ def train_joint(
                 "constraint_loss": float(final_constraint_loss),
                 "normalized_dynamics_residual": final_dynamics_residual,
                 "normalized_constraint_residual": final_constraint_residual,
-                "learning_rate": learning_rate,
+                "gradient_norm": float(math.sqrt(max(residual_inner, 0.0))),
+                "step_size": last_step_size,
+                "curvature": last_curvature,
+                "conjugacy_beta": last_beta,
             }
         )
     P = S.T.copy()
