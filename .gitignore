@@ -1,0 +1,32 @@
+# Temporary files and all test code
+/tmp/
+
+# Generated Python bytecode
+__pycache__/
+*.py[cod]
+
+# Experiment outputs
+/out/
+
+# Experiment data
+/data/
+
+# Obsolete files
+/trash/
+
+# Local agent instructions
+/AGENTS.md
+
+# macOS metadata
+.DS_Store
+
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
