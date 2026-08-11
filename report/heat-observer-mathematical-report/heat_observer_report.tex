@@ -1,0 +1,400 @@
+\documentclass[UTF8,fontset=none,11pt,a4paper]{ctexart}
+
+\setCJKmainfont{Songti SC}[
+  Script=Default,
+  BoldFont={Songti SC Bold},
+  BoldFeatures={Script=Default}
+]
+\setCJKsansfont{Hiragino Sans GB}[
+  Script=Default,
+  BoldFont={Hiragino Sans GB W6},
+  BoldFeatures={Script=Default}
+]
+\setCJKmonofont{Hiragino Sans GB}[Script=Default]
+\setmainfont{Times New Roman}
+
+\usepackage[margin=2.35cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+\definecolor{accent}{HTML}{245B78}
+\hypersetup{
+  unicode=true,
+  colorlinks=true,
+  linkcolor=accent,
+  urlcolor=accent,
+  pdftitle={一维热方程单点观测下的状态重构},
+  pdfsubject={相似变换、谱移与受约束共轭梯度},
+  pdfkeywords={heat equation, observer, Sylvester equation, conjugate gradient, spectral shift}
+}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+\setlist[itemize]{leftmargin=2em,itemsep=0.15em,topsep=0.3em}
+\renewcommand{\arraystretch}{1.18}
+\numberwithin{equation}{section}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+
+\newtheorem{proposition}{命题}
+\newtheorem{remark}{说明}
+\renewcommand{\proofname}{证明}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\spec}{\operatorname{spec}}
+\newcommand{\cond}{\operatorname{cond}}
+\newcommand{\rank}{\operatorname{rank}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{一维热方程的单点状态重构}
+\fancyhead[R]{数学分析与数值实验}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+
+\title{\bfseries 一维热方程单点观测下的状态重构\\[0.4em]
+\large 相似变换、谱移与受约束共轭梯度}
+\author{}
+\date{2026 年 8 月 11 日}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+本报告研究一维热方程只测量一个空间点时的状态重构问题。空间离散后，系统是一个 $31$ 维稳定线性系统。目标不是仅让估计误差最终趋于零，而是指定误差矩阵与 $A-\lambda I$ 相似，使每个特征值在原位置上统一左移 $\lambda$。为此，报告求解变换矩阵 $P$ 与观测器增益 $L$，并用对偶变量 $S=P^{\mathsf T}$、$K_d=-L^{\mathsf T}$ 写成带线性约束的 Sylvester 方程。确定性消元和块线性方程给出约 $10^{-15}$ 的方程残差。进一步把同一问题写成仿射空间上的凸二次优化，受约束共轭梯度从 $60$ 个随机初值全部恢复了确定性解，最大动力学残差约为 $10^{-12}$。轨迹实验表明，附加谱移通常减小慢模态和随机初值的有限时间误差，但对最弱观测的快模态不保证逐条改善。由此可见，谱配置与方程求解在当前离散模型上均成立，而有限时间误差还受到相似变换条件数和非正交模态混合的影响。
+
+\noindent\textbf{关键词：}热方程；状态观测器；Sylvester 方程；谱移；共轭梯度
+\end{abstract}
+
+\section{背景：为什么稳定系统仍需要观测器}
+
+考虑齐次 Dirichlet 边界条件下的一维热方程
+\begin{equation}
+  \frac{\partial u}{\partial t}(x,t)
+  =\nu\frac{\partial^2u}{\partial x^2}(x,t),
+  \qquad x\in(0,1),\quad \nu=0.01,
+  \label{eq:heat}
+\end{equation}
+其中 $u(0,t)=u(1,t)=0$。热扩散会逐渐抹平温度分布，因此系统本身是稳定的。然而，稳定只说明不同初值产生的解最终衰减，并不等于能够从一个传感器快速恢复完整温度场。特别是最慢的空间模态衰减较慢，而某些模态在传感器位置上的幅值很小，测量对它们不敏感。
+
+设离散状态为 $x(t)\in\R^n$，单点测量为 $y(t)=Cx(t)$。本实验希望由 $y(t)$ 构造估计 $\hat x(t)$，并使估计误差按照预先指定的速度衰减。这个目标比“误差最终为零”更强：它要求闭环误差矩阵具有指定的完整谱，而不只要求所有特征值位于左半平面。
+
+\section{空间离散与单点可观测性}
+
+取 $n=31$ 个内部网格点，网格宽度 $h=1/(n+1)=1/32$。二阶中心差分给出
+\begin{equation}
+  \dot x=Ax,
+  \qquad
+  A=\frac{\nu}{h^2}
+  \begin{bmatrix}
+  -2&1&&\\
+  1&-2&\ddots&\\
+  &\ddots&\ddots&1\\
+  &&1&-2
+  \end{bmatrix}.
+  \label{eq:matrixA}
+\end{equation}
+矩阵 $A$ 对称负定，其特征值和单位特征向量分别为
+\begin{align}
+  \mu_k&=-\frac{4\nu}{h^2}
+  \sin^2\!\left(\frac{k\pi}{2(n+1)}\right),
+  \label{eq:eigenvalues}\\
+  \phi_k(i)&=\sqrt{\frac{2}{n+1}}
+  \sin\!\left(\frac{ik\pi}{n+1}\right),
+  \qquad k,i=1,\ldots,n.
+  \label{eq:eigenvectors}
+\end{align}
+谱横坐标记为
+\begin{equation}
+  \alpha(A)=\max_{\zeta\in\spec(A)}\Re\zeta
+  =-0.09861679775341092,
+  \qquad \rho=-\alpha(A).
+  \label{eq:alpha}
+\end{equation}
+
+传感器放在第 $15$ 个内部节点，即 $C=e_{15}^{\mathsf T}$。第 $k$ 个模态的可见度为
+\begin{equation}
+  |C\phi_k|
+  =\sqrt{\frac{2}{32}}
+  \left|\sin\!\left(\frac{15k\pi}{32}\right)\right|.
+  \label{eq:visibility}
+\end{equation}
+因为 $\gcd(15,32)=1$，对 $k=1,\ldots,31$，上式不会为零。因此每个特征模态都能被该传感器看到，逐模态 PBH 检验得到秩 $31/31$，最小模态可见度为 $0.0245043$。
+
+需要区分理论可观测性和数值条件性。由 $C,CA,\ldots,CA^{30}$ 直接组成的幂可观测矩阵在默认数值阈值下只有秩 $20$。这不是系统丢失了 $11$ 个可观测方向，而是高次矩阵幂的尺度差异使该矩阵严重病态。对称矩阵的逐模态检验更直接地反映了这里的理论可观测性。
+
+\section{观测器、相似变换与参数含义}
+
+采用 Luenberger 型观测器
+\begin{equation}
+  \dot{\hat x}=A\hat x+L(y-C\hat x).
+  \label{eq:observer}
+\end{equation}
+定义估计误差 $e=\hat x-x$，则
+\begin{equation}
+  \dot e=(A-LC)e.
+  \label{eq:error}
+\end{equation}
+负号来自 $y-C\hat x=Cx-C\hat x=-Ce$。因此，本问题中的闭环误差矩阵是 $A-LC$。
+
+对给定 $\lambda>0$，选择目标矩阵
+\begin{equation}
+  A_\lambda=A-\lambda I.
+  \label{eq:target}
+\end{equation}
+希望找到 $P\in\R^{31\times31}$ 和 $L\in\R^{31\times1}$，使
+\begin{equation}
+  (A-LC)P=PA_\lambda,
+  \qquad CP=C.
+  \label{eq:primal}
+\end{equation}
+这里 $L$ 是把标量测量误差注入 $31$ 个状态分量的增益，$P$ 是把目标误差坐标映回原误差坐标的变换。参数名称沿用实验中的记号，不再另作改名。
+
+约束 $CP=C$ 使式~\eqref{eq:primal} 化为线性方程
+\begin{equation}
+  AP-PA_\lambda-LC=0,
+  \qquad CP=C.
+  \label{eq:linear-primal}
+\end{equation}
+计算时使用对偶变量
+\begin{equation}
+  S=P^{\mathsf T},
+  \qquad K_d=-L^{\mathsf T}.
+  \label{eq:dual-def}
+\end{equation}
+相应方程为
+\begin{equation}
+  SA^{\mathsf T}+C^{\mathsf T}K_d
+  =A_\lambda^{\mathsf T}S,
+  \qquad SC^{\mathsf T}=C^{\mathsf T}.
+  \label{eq:dual}
+\end{equation}
+
+\begin{proposition}[对偶符号与原观测器的关系]
+若 $S,K_d$ 满足式~\eqref{eq:dual}，并令 $P=S^{\mathsf T}$、$L=-K_d^{\mathsf T}$，则 $P,L$ 满足式~\eqref{eq:linear-primal}。若 $P$ 可逆，则 $A-LC$ 与 $A_\lambda$ 相似。
+\end{proposition}
+
+\begin{proof}
+将式~\eqref{eq:dual} 转置，得到
+\begin{equation}
+  AP+K_d^{\mathsf T}C=PA_\lambda,
+  \qquad CP=C.
+\end{equation}
+代入 $K_d^{\mathsf T}=-L$ 即得 $AP-LC=PA_\lambda$。再利用 $CP=C$，有
+\begin{equation}
+  (A-LC)P=AP-LCP=AP-LC=PA_\lambda.
+\end{equation}
+若 $P$ 可逆，则
+\begin{equation}
+  A-LC=PA_\lambda P^{-1}.
+  \label{eq:similarity}
+\end{equation}
+因此两者具有相同的特征值。
+\end{proof}
+
+式~\eqref{eq:dual-def} 中的负号并非约定上的猜测，而是由观测器误差方程中的 $A-LC$ 唯一决定。数值解也满足 $\norm{L+K_d^{\mathsf T}}_F=0$ 和 $\norm{P-S^{\mathsf T}}_F=0$。此外，若定义 $T_{\mathrm{error}}=P^{-1}$，则
+\begin{equation}
+  T_{\mathrm{error}}(A-LC)=A_\lambda T_{\mathrm{error}},
+\end{equation}
+即 $z=T_{\mathrm{error}}e$ 严格满足 $\dot z=A_\lambda z$。
+
+\section{两类求解方法}
+
+\subsection{确定性线性求解}
+
+式~\eqref{eq:dual} 对 $S,K_d$ 是线性的。本实验首先通过 Sylvester 消元求解：对 $K_d$ 的每个基方向求相应的 Sylvester 方程，再由约束 $SC^{\mathsf T}=C^{\mathsf T}$ 确定线性组合系数。作为独立核对，还把 $S$ 和 $K_d$ 的元素按列展开，直接求解一个块线性方程。两种路线处理的是同一个线性方程组，但消元方式不同；若所得 $P,L$ 一致，便可排除某一种矩阵展开或符号约定造成的偶然正确。
+
+\subsection{仿射约束上的共轭梯度}
+
+为了检验是否能从随机初值直接恢复 $S,K_d$，对方程作尺度归一化：
+\begin{equation}
+  \bar A=\frac{A}{\norm A_2},\qquad
+  \bar A_\lambda=\frac{A_\lambda}{\norm A_2},\qquad
+  G=\frac{K_d}{\norm A_2}.
+\end{equation}
+考虑目标函数
+\begin{equation}
+  F(S,G)=
+  \norm{S\bar A^{\mathsf T}+C^{\mathsf T}G
+  -\bar A_\lambda^{\mathsf T}S}_F^2,
+  \qquad SC^{\mathsf T}=C^{\mathsf T}.
+  \label{eq:objective}
+\end{equation}
+这是仿射空间上的凸二次函数。令 $D=C^{\mathsf T}$，约束切空间的正交投影为
+\begin{equation}
+  Q=I-D(D^{\mathsf T}D)^{-1}D^{\mathsf T}.
+  \label{eq:Q}
+\end{equation}
+搜索方向取 $\Delta S=\Delta S Q$，于是 $\Delta SC^{\mathsf T}=0$，每一步都保留约束。若
+\begin{equation}
+  R=S\bar A^{\mathsf T}+C^{\mathsf T}G
+  -\bar A_\lambda^{\mathsf T}S,
+\end{equation}
+则约束空间内的梯度为
+\begin{equation}
+  \nabla_SF=2(R\bar A-\bar A_\lambda R)Q,
+  \qquad \nabla_GF=2CR.
+  \label{eq:gradient}
+\end{equation}
+共轭梯度使用该二次型的 Hessian--向量积和精确线搜索。初始 $S,G$ 随机生成，随后只投影 $S$ 以满足约束；确定性解没有进入初值、目标函数、搜索方向或停止条件。因此，最终与确定性解相符是求解结果，而不是把答案预先放入优化过程。
+
+\section{实验设置}
+
+附加谱移取
+\begin{equation}
+  \frac{\lambda}{\rho}\in\{0.1,0.5,1.0\},
+  \qquad \rho=0.09861679775341092.
+  \label{eq:ratios}
+\end{equation}
+相应目标谱横坐标分别为 $-0.1084785$、$-0.1479252$ 和 $-0.1972336$。每个谱移都用两种确定性方法求解，并用 $20$ 个随机初值运行共轭梯度，共计 $60$ 次。
+
+轨迹检验采用物理离散范数 $\sqrt h\norm e_2$。对每个谱移，初值包括最慢模态、$20$ 个随机单位向量和一个最弱观测的快模态。时间网格在初期加密，每条轨迹包含 $601$ 个时刻。慢模态和 $20$ 个随机初值组成核心集合；最弱观测模态单独作为压力测试，不混入核心中位数。
+
+\section{结果}
+
+\subsection{确定性方程与谱配置}
+
+两种确定性方法的 $6$ 个案例全部通过。表~\ref{tab:deterministic} 中的方程残差和谱误差均为同一谱移下两种方法的最大值。
+
+\begin{table}[htbp]
+\centering
+\caption{确定性求解的数值结果}
+\label{tab:deterministic}
+\small
+\begin{tabular}{ccccc}
+\toprule
+$\lambda/\rho$ & 最大动力学残差 & 最大谱误差 & 最大 $\cond_2(P)$ & $\norm L_F$（约）\\
+\midrule
+$0.1$ & $7.61\times10^{-16}$ & $9.95\times10^{-14}$ & $1.324$ & $0.728$\\
+$0.5$ & $7.45\times10^{-16}$ & $1.14\times10^{-13}$ & $3.934$ & $3.63$\\
+$1.0$ & $8.46\times10^{-16}$ & $1.99\times10^{-13}$ & $13.204$ & $7.21$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+两种方法所得 $P$ 与 $L$ 的相对差异最多分别约为 $4\times10^{-13}$ 和 $4.36\times10^{-12}$。这说明式~\eqref{eq:primal} 在双精度下被准确实现，闭环谱确实是原谱整体左移 $\lambda$。同时，谱移越大，$P$ 的条件数和 $L$ 的范数越大。这一趋势表明更快的目标衰减需要更强的测量注入，也会增加坐标变换的非正交性。
+
+\subsection{误差轨迹}
+
+令
+\begin{equation}
+  \mathcal I(e_0)=\int_0^{T}\sqrt h\norm{e(t)}_2\,dt.
+\end{equation}
+表~\ref{tab:trajectory} 比较观测器与无注入情形 $L=0$。比值小于 $1$ 表示观测器减小了相应误差量。
+
+\begin{table}[htbp]
+\centering
+\caption{误差轨迹的核心中位数与压力测试}
+\label{tab:trajectory}
+\small
+\begin{tabular}{ccccc}
+\toprule
+$\lambda/\rho$ & 核心积分误差比 & 核心末值比 & 慢模态拟合斜率 & 最弱模态积分比\\
+\midrule
+$0.1$ & $0.9275$ & $0.4894$ & $-0.10848$ & $1.0146$\\
+$0.5$ & $0.7987$ & $0.0860$ & $-0.14787$ & $1.0537$\\
+$1.0$ & $0.7021$ & $0.0277$ & $-0.19680$ & $1.0777$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+三个谱移下，慢模态的拟合斜率均与目标谱横坐标一致，核心集合的积分误差中位数依次降低约 $7.25\%$、$20.13\%$ 和 $29.79\%$。采样到的最大瞬态放大均为 $1$。不过，这不是逐条轨迹都改善：$20$ 个随机初值中，积分误差比大于 $1$ 的数量分别为 $1$、$2$ 和 $1$，最坏比值约为 $1.005$、$1.038$ 和 $1.062$。
+
+最弱观测的快模态也出现了积分误差轻微增加。其开环特征值约为 $-22.4874$，本来就远快于目标系统中的最慢模态。非正交相似变换会把这个初值混入闭环的慢方向，所以有限时间积分并不必然优于开环。该模态的开环末值已落到 $10^{-19}$--$10^{-18}$ 的数值地板，而观测器末值约为 $10^{-8}$--$10^{-7}$；由这两个极小数相除得到的巨大末值比不宜当作稳定的效应量。
+
+\subsection{共轭梯度是否恢复了两个未知量}
+
+共轭梯度的 $60/60$ 次随机初始化全部达到停止阈值，并同时恢复了 $S$ 与 $K_d$。随后通过
+\begin{equation}
+  P=S^{\mathsf T},\qquad L=-K_d^{\mathsf T}
+\end{equation}
+得到观测器所需的 $P,L$。表~\ref{tab:cg} 给出每个谱移下 $20$ 次运行的迭代数以及各误差的最大值。
+
+\begin{table}[htbp]
+\centering
+\caption{受约束共轭梯度的恢复精度}
+\label{tab:cg}
+\scriptsize
+\begin{tabular}{cccccc}
+\toprule
+$\lambda/\rho$ & 迭代数范围（中位数） & 动力学残差 & 谱误差 & $P$ 相对误差 & $L$ 相对误差\\
+\midrule
+$0.1$ & $3525$--$3550$（$3550$） & $9.95\times10^{-13}$ & $1.32\times10^{-10}$ & $5.68\times10^{-10}$ & $3.75\times10^{-9}$\\
+$0.5$ & $3575$--$3650$（$3600$） & $1.01\times10^{-12}$ & $1.47\times10^{-10}$ & $2.11\times10^{-10}$ & $7.09\times10^{-10}$\\
+$1.0$ & $3600$--$3675$（$3675$） & $9.34\times10^{-13}$ & $1.42\times10^{-10}$ & $1.42\times10^{-10}$ & $2.49\times10^{-10}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+实际获得的附加谱移与目标 $\lambda$ 的比值分别位于
+\begin{equation}
+  [0.9999999925,1.0000000048],\quad
+  [0.9999999991,1.0000000009],\quad
+  [0.9999999996,1.0000000002].
+\end{equation}
+因此，在当前精度下，可以明确回答：两个直接优化的未知量 $S,K_d$ 已经从随机初值求出，而 $P,L$ 由严格的转置和符号关系得到；它们与确定性 Sylvester 解的差异只剩数值误差。
+
+\subsection{为什么共轭梯度优于先前的 Adam}
+
+先前的 Adam 在每次 $80000$ 步后没有一个案例达到验收精度。表~\ref{tab:adam-cg} 给出两种方法的中位数比较。
+
+\begin{table}[htbp]
+\centering
+\caption{Adam 与共轭梯度的中位误差比较}
+\label{tab:adam-cg}
+\small
+\begin{tabular}{ccccc}
+\toprule
+$\lambda/\rho$ & Adam 动力学残差 & CG 动力学残差 & Adam 谱误差 & CG 谱误差\\
+\midrule
+$0.1$ & $8.89\times10^{-5}$ & $6.68\times10^{-13}$ & $1.45\times10^{-3}$ & $6.41\times10^{-11}$\\
+$0.5$ & $8.11\times10^{-5}$ & $8.00\times10^{-13}$ & $1.45\times10^{-2}$ & $1.03\times10^{-10}$\\
+$1.0$ & $8.19\times10^{-5}$ & $6.75\times10^{-13}$ & $5.93\times10^{-2}$ & $7.07\times10^{-11}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+差异来自问题结构。式~\eqref{eq:objective} 是固定 Hessian 下的凸二次函数，且仿射约束中存在零残差解。共轭梯度利用 Hessian 共轭方向与精确线搜索，因而直接针对二次型的几何结构；Adam 只根据一阶矩的逐坐标缩放调节步长，没有利用这一结构。故先前的失败应解释为优化算法未达到所需精度，而不是方程无解、存在坏的局部极小点，或随机初值产生了不同解支。
+
+理论上，精确算术中的共轭梯度会在有限维数内终止。本实验迭代数超过自由变量维数，原因是双精度计算中共轭性会逐渐丢失，算法实际发生了有限精度下的再校正。这不影响最终残差和谱误差所给出的收敛结论。
+
+\section{数学解释与结论边界}
+
+由相似关系~\eqref{eq:similarity}，闭环特征值严格满足
+\begin{equation}
+  \spec(A-LC)=\spec(A-\lambda I).
+\end{equation}
+又因为 $A_\lambda$ 对称，
+\begin{equation}
+  e(t)=P\exp(A_\lambda t)P^{-1}e(0),
+\end{equation}
+从而有上界
+\begin{equation}
+  \norm{e(t)}_2
+  \le \cond_2(P)
+  \exp\!\bigl((\alpha(A)-\lambda)t\bigr)
+  \norm{e(0)}_2.
+  \label{eq:bound}
+\end{equation}
+式~\eqref{eq:bound} 同时解释了两个现象：增大 $\lambda$ 会加快指数衰减，但增大的 $\cond_2(P)$ 可能在有限时间内抵消部分收益。因此，谱更靠左并不自动推出每个初值的积分误差都更小。实验中的多数改善和少数反例与这一上界并不矛盾。
+
+本实验支持以下三个结论。第一，第 $15$ 个节点的单点测量在当前 $31$ 维离散系统上理论可观测。第二，$P,L$ 的确定性构造确实把误差谱整体左移 $\lambda$，两种独立线性求解的结果相符。第三，受约束共轭梯度可以从全部 $60$ 个预先给定的随机初值恢复同一个解，因此这里的两个未知量已经被数值求出。
+
+结论只适用于当前固定网格、固定传感器、无噪声的有限维模型。它尚未证明网格细化时 $P_n$、$P_n^{-1}$ 和 $L_n$ 一致有界，也没有处理测量噪声、传感器位置变化和连续无限维热方程。轨迹结果也只说明核心集合的中位性能改善，不能表述为所有初值都严格优于 $L=0$。
+
+\section*{验证说明}
+
+报告中的数值来自两次独立正式运行。两次运行使用同一实验配置与代码版本，声明为确定性的 $128$ 个结果文件逐一进行 SHA--256 比较，$128/128$ 完全一致。这里的复现结论只针对这 $128$ 个声明产物，不等同于两个输出目录中的每个字节都相同。
+
+本文在作者指定的数学范围、实验结果与写作要求下使用了 AI 辅助整理和排版；所有公式、数据与结论均由可复现实验输出核对，内容准确性由作者最终负责。
+
+\end{document}
