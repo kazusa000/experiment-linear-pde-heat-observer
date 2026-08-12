@@ -18,7 +18,7 @@ tmp/venv/bin/python -m pip install -r requirements.txt
 ## 测试
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 tmp/venv/bin/python -m unittest -v tmp/test_heat_observer.py
+PYTHONDONTWRITEBYTECODE=1 tmp/venv/bin/python -m unittest -v tests/test_heat_observer.py
 ```
 
 ## 实验

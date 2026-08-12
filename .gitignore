@@ -1,21 +1,31 @@
-# Temporary files and all test code
+# Temporary checks, intermediate files, and caches
 /tmp/
 
-# Generated Python bytecode
-__pycache__/
-*.py[cod]
-
-# Experiment outputs
+# Generated experiment outputs
 /out/
 
-# Experiment data
-/data/
-
-# Obsolete files
+# Recoverable local discard area
 /trash/
 
-# Local agent instructions
-/AGENTS.md
+# Dataset contents; retain provenance and acquisition material
+/data/*
+!/data/README.md
+!/data/manifest.*
+!/data/scripts/
+!/data/scripts/**
+
+# Local environments and secrets
+.venv/
+.env
+.env.*
+!.env.example
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # macOS metadata
 .DS_Store
